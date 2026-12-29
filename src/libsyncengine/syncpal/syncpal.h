@@ -592,6 +592,8 @@ class SYNCENGINE_EXPORT SyncPal : public std::enable_shared_from_this<SyncPal> {
 
         std::shared_ptr<CacheDirectory> _cacheDirectory;
 
+        std::chrono::steady_clock::time_point _lastNestedMountCheck{};
+
         TooManyDeletesUserChoice _manyDeleteOpsUserChoice{TooManyDeletesUserChoice::None};
 
         std::chrono::steady_clock::time_point _lastTmpBlacklistRefreshTime;

@@ -630,6 +630,20 @@ struct COMMON_EXPORT CommonUtility {
          */
         static ExitInfo homeDirectoryPath(SyncPath &directoryPath) noexcept;
 
+#if defined(KD_LINUX)
+        //! Look for a mount point strictly inside a directory.
+        /*!
+          Local items are identified by their inode number only, which is unique within one file system: another file system
+          mounted inside a sync folder reuses the same numbers, and a bind mount makes the same items appear twice.
+          \param directoryPath is the directory to inspect.
+          \param mountPoint is set with the first mount point found.
+          \param mountInfoPath is the mount table to read.
+          \return true if a mount point has been found, false otherwise or if the mount table cannot be read.
+        */
+        static bool findMountPointInside(const SyncPath &directoryPath, SyncPath &mountPoint,
+                                         const SyncPath &mountInfoPath = "/proc/self/mountinfo");
+#endif
+
 #if defined(KD_MACOS)
         //! Read a password from the keychain.
         /*!

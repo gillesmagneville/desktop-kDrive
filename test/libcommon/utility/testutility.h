@@ -82,6 +82,9 @@ class TestUtility : public CppUnit::TestFixture, public TestBase {
 #if defined(KD_LINUX)
         CPPUNIT_TEST(testApplicationDirPath);
 #endif
+#if defined(KD_LINUX)
+        CPPUNIT_TEST(testFindMountPointInside);
+#endif
         CPPUNIT_TEST_SUITE_END();
 
     public:
@@ -148,6 +151,7 @@ class TestUtility : public CppUnit::TestFixture, public TestBase {
         void testHomeDirectoryPath();
         void testGetSyncTime();
 #if defined(KD_LINUX)
+        void testFindMountPointInside();
         void testApplicationDirPath();
 #endif
 

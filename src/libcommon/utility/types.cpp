@@ -168,6 +168,8 @@ std::string toString(const ExitCause e) {
             return "SyncDirNestingError";
         case ExitCause::SyncDirChanged:
             return "SyncDirChanged";
+        case ExitCause::SyncDirNestedMount:
+            return "SyncDirNestedMount";
         case ExitCause::HttpErr:
             return "HttpErr";
         case ExitCause::HttpErrForbidden:

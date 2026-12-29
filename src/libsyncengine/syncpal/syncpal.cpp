@@ -1017,6 +1017,18 @@ void SyncPal::setSyncHasFullyCompletedInParams(bool syncHasFullyCompleted) {
 }
 
 ExitInfo SyncPal::isRootFolderValid() {
+#if defined(KD_LINUX)
+    // This method is called in a loop: once a second is enough, but a folder containing a mount point is checked again at
+    // each call.
+    if (const auto now = std::chrono::steady_clock::now(); now - _lastNestedMountCheck >= std::chrono::seconds(1)) {
+        if (SyncPath mountPoint; CommonUtility::findMountPointInside(localPath(), mountPoint)) {
+            LOGW_SYNCPAL_WARN(_logger, L"Mount point found inside the sync folder: " << Utility::formatSyncPath(mountPoint));
+            return {ExitCode::SystemError, ExitCause::SyncDirNestedMount};
+        }
+        _lastNestedMountCheck = now;
+    }
+#endif
+
     if (NodeId rootNodeId; IoHelper::getNodeId(localPath(), rootNodeId)) {
         if (rootNodeId.empty()) {
             LOGW_SYNCPAL_WARN(_logger, L"Unable to get root folder nodeId: " << Utility::formatSyncPath(localPath()));

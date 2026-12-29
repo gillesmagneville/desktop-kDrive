@@ -31,6 +31,7 @@
 #include <QProcess>
 #include <QScopeGuard>
 #include <chrono>
+#include <fstream>
 #include <source_location>
 #include <iostream>
 #include <regex>
@@ -1698,6 +1699,46 @@ int32_t TestUtility::printApplicationDirPath() {
     const QCoreApplication app(argc, argv);
     std::cout << CommonUtility::applicationDirPath().toStdString() << std::endl;
     return 0;
+}
+
+void TestUtility::testFindMountPointInside() {
+    const LocalTemporaryDirectory tmpDir("testFindMountPointInside");
+    const SyncPath syncDir = std::filesystem::canonical(tmpDir.path()) / "sync";
+    std::filesystem::create_directories(syncDir / "photos");
+    const SyncPath mountInfoPath = syncDir.parent_path() / "mountinfo";
+
+    const auto escape = [](const SyncPath &path) {
+        std::string result;
+        for (const char c: path.string()) result += c == ' ' ? std::string("\\040") : std::string(1, c);
+        return result;
+    };
+    const auto find = [&](const SyncPath &mountedPath, SyncPath &mountPoint) {
+        std::ofstream(mountInfoPath) << "21 1 8:1 / / rw - ext4 /dev/sda1 rw\n"
+                                     << "36 21 8:2 / " << escape(mountedPath) << " rw shared:1 - ext4 /dev/sda2 rw\n";
+        return CommonUtility::findMountPointInside(syncDir, mountPoint, mountInfoPath);
+    };
+
+    SyncPath mountPoint;
+    // Mount points inside the directory, including one whose name contains a space.
+    CPPUNIT_ASSERT(find(syncDir / "photos", mountPoint));
+    CPPUNIT_ASSERT_EQUAL(syncDir / "photos", mountPoint);
+    CPPUNIT_ASSERT(find(syncDir / "external disk", mountPoint));
+    CPPUNIT_ASSERT_EQUAL(syncDir / "external disk", mountPoint);
+
+    // The directory itself, its parent and a sibling sharing its prefix are not inside it.
+    CPPUNIT_ASSERT(!find(syncDir, mountPoint));
+    CPPUNIT_ASSERT(mountPoint.empty());
+    CPPUNIT_ASSERT(!find(syncDir.parent_path(), mountPoint));
+    CPPUNIT_ASSERT(!find(SyncPath(syncDir.string() + "-old"), mountPoint));
+
+    // A ZFS snapshot is ignored while ".zfs" is hidden, and reported once it is listed.
+    const SyncPath snapshot = syncDir / ".zfs" / "snapshot" / "daily";
+    CPPUNIT_ASSERT(!find(snapshot, mountPoint));
+    std::filesystem::create_directories(snapshot);
+    CPPUNIT_ASSERT(find(snapshot, mountPoint));
+
+    // An unreadable mount table does not block the synchronization.
+    CPPUNIT_ASSERT(!CommonUtility::findMountPointInside(syncDir, mountPoint, syncDir / "missing"));
 }
 #endif
 

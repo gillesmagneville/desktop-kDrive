@@ -20,6 +20,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <mutex>
 #include <vector>
 #include <unistd.h>
@@ -153,6 +154,51 @@ std::string CommonUtility::glibcVersion() {
 std::string CommonUtility::distributionName() {
     static const std::string distributionName = extractOsInfo("NAME");
     return distributionName;
+}
+
+namespace {
+
+// ZFS mounts a snapshot under <dataset>/.zfs/snapshot when someone browses it. With the default `snapdir=hidden` property,
+// ".zfs" is not listed by its parent directory, so the synchronization never goes through it.
+bool isHiddenZfsSnapshot(const SyncPath &mountPoint) {
+    const SyncPath snapshotDir = mountPoint.parent_path();
+    const SyncPath zfsDir = snapshotDir.parent_path();
+    if (snapshotDir.filename() != "snapshot" || zfsDir.filename() != ".zfs") return false;
+
+    std::error_code ec;
+    for (auto it = std::filesystem::directory_iterator(zfsDir.parent_path(), ec);
+         !ec && it != std::filesystem::directory_iterator(); it.increment(ec)) {
+        if (it->path().filename() == ".zfs") return false;
+    }
+    return !ec;
+}
+
+} // namespace
+
+bool CommonUtility::findMountPointInside(const SyncPath &directoryPath, SyncPath &mountPoint, const SyncPath &mountInfoPath) {
+    mountPoint.clear();
+
+    std::error_code ec;
+    std::string prefix = std::filesystem::weakly_canonical(directoryPath, ec).native();
+    if (ec || prefix.empty()) return false;
+    if (!prefix.ends_with('/')) prefix += '/';
+
+    const std::unique_ptr<libmnt_table, decltype(&mnt_free_table)> table(mnt_new_table(), &mnt_free_table);
+    const std::unique_ptr<libmnt_iter, decltype(&mnt_free_iter)> iterator(mnt_new_iter(MNT_ITER_FORWARD), &mnt_free_iter);
+    if (!table || !iterator || mnt_table_parse_file(table.get(), mountInfoPath.c_str()) != 0) return false;
+
+    libmnt_fs *fs = nullptr;
+    while (mnt_table_next_fs(table.get(), iterator.get(), &fs) == 0) {
+        const char *target = mnt_fs_get_target(fs);
+        if (!target) continue;
+
+        if (const std::string_view candidate(target);
+            candidate.size() > prefix.size() && candidate.starts_with(prefix) && !isHiddenZfsSnapshot(target)) {
+            mountPoint = target;
+            return true;
+        }
+    }
+    return false;
 }
 
 bool CommonUtility::fileSystemInfo(const SyncPath &targetPath, std::string &fsType, SyncPath &mountPoint) {

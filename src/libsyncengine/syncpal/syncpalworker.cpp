@@ -103,7 +103,8 @@ bool shouldExitWithoutError(const SyncPalWorker::ReplicaWorkers &workers) {
 
 bool SyncPalWorker::shouldBePaused(const SyncPalWorker::ReplicaWorkers &workers) {
     const std::unordered_set blockingExitCauses = {ExitCause::Http5xx, ExitCause::HttpErr, ExitCause::MissingReplyData};
-    const std::unordered_set syncDirNotAccessibleExitCauses = {ExitCause::SyncDirAccessError, ExitCause::SyncDirDiskMissing};
+    const std::unordered_set syncDirNotAccessibleExitCauses = {ExitCause::SyncDirAccessError, ExitCause::SyncDirDiskMissing,
+                                                               ExitCause::SyncDirNestedMount};
     resetPauseDuration();
 
     if (handleRateLimited(workers)) return true;
@@ -932,8 +933,16 @@ void SyncPalWorker::resolveSyncDirErrorsIfAccessible() {
         return;
     }
 
+#if defined(KD_LINUX)
+    if (SyncPath mountPoint; CommonUtility::findMountPointInside(_syncPal->localPath(), mountPoint)) {
+        // Something is still mounted inside the sync folder, keep the errors.
+        return;
+    }
+#endif
+
     // The sync folder is accessible again: the related errors are obsolete and must not linger in the GUI.
-    for (const ExitCause exitCause: {ExitCause::SyncDirAccessError, ExitCause::SyncDirDiskMissing}) {
+    for (const ExitCause exitCause:
+         {ExitCause::SyncDirAccessError, ExitCause::SyncDirDiskMissing, ExitCause::SyncDirNestedMount}) {
         _syncPal->resolveSyncErrorsByExitCause(exitCause);
     }
 }
